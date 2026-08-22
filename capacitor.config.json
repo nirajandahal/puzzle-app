@@ -1,0 +1,9 @@
+{
+  "appId": "com.yourname.swappuzzle",
+  "appName": "Swap Puzzle",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#667eea",
+    "allowMixedContent": false
+  }
+}

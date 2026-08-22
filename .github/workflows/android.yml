@@ -1,0 +1,57 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:        # lets you trigger a build manually from the Actions tab
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'      # Capacitor 7 requires JDK 21
+
+      - name: Install dependencies
+        run: npm install
+
+      # The android/ folder is generated here rather than committed, so there is
+      # nothing to install locally. If you later customise native files (icons,
+      # AndroidManifest, variables.gradle), commit android/ and delete this step.
+      - name: Generate the Android project
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Copy web assets into the Android project
+        run: npx cap sync android
+
+      - name: Show the SDK levels this build is using
+        run: cat android/variables.gradle
+
+      - name: Build the debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+        working-directory: android
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: swap-puzzle-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

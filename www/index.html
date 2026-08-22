@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#667eea">
+<title>Swap Puzzle</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --brand-a: #667eea;
+    --brand-b: #764ba2;
+    --ink: #2f3542;
+    --muted: #7a8194;
+    --ok: #3ec46d;
+    --warn: #e8654f;
+    --line: rgba(0, 0, 0, 0.08);
+  }
+
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+    background: linear-gradient(135deg, var(--brand-a) 0%, var(--brand-b) 100%);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 16px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app {
+    background: rgba(255, 255, 255, 0.96);
+    border-radius: 22px;
+    padding: 22px;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.2);
+    width: 100%;
+    max-width: 560px;
+    text-align: center;
+  }
+
+  h1 {
+    font-size: clamp(1.45rem, 6vw, 2.1rem);
+    letter-spacing: -0.02em;
+    background: linear-gradient(45deg, var(--brand-a), var(--brand-b));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .tagline { color: var(--muted); font-size: 0.85rem; margin: 4px 0 18px; }
+
+  .field { margin-bottom: 12px; }
+  .field-label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .pills { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .pills input { position: absolute; opacity: 0; pointer-events: none; }
+  .pills span {
+    display: block;
+    padding: 7px 14px;
+    border-radius: 50px;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--muted);
+    border: 2px solid var(--line);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .pills input:checked + span {
+    color: #fff;
+    border-color: transparent;
+    background: linear-gradient(45deg, var(--brand-a), var(--brand-b));
+  }
+  .pills input:focus-visible + span { outline: 3px solid var(--brand-b); outline-offset: 2px; }
+
+  .btn {
+    background: linear-gradient(45deg, var(--brand-a), var(--brand-b));
+    color: #fff;
+    border: none;
+    padding: 11px 20px;
+    border-radius: 50px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2); }
+  .btn:active { transform: translateY(0); }
+  .btn.ghost { background: none; color: var(--brand-b); border: 2px solid rgba(118, 75, 162, 0.32); }
+  .btn:focus-visible { outline: 3px solid var(--brand-b); outline-offset: 3px; }
+
+  .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+  .board-row { display: flex; gap: 14px; align-items: flex-start; justify-content: center; margin: 16px 0; }
+
+  .board {
+    display: grid;
+    gap: 3px;
+    background: #333;
+    width: min(400px, 72vw);
+    aspect-ratio: 1;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+    touch-action: none;
+  }
+  .board.frozen { filter: grayscale(0.65) brightness(0.9); pointer-events: none; }
+
+  .tile {
+    background-repeat: no-repeat;
+    background-color: #e9ecf3;
+    cursor: pointer;
+    position: relative;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+  }
+  .tile:focus-visible { outline: 3px solid #fff; outline-offset: -5px; z-index: 5; }
+  .tile.selected {
+    transform: scale(0.88);
+    z-index: 6;
+    border-radius: 8px;
+    box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--brand-b);
+  }
+  .tile.target { box-shadow: inset 0 0 0 4px var(--ok); z-index: 4; }
+  .tile.dragging { opacity: 0.55; transform: scale(0.92); }
+  .tile.settle { animation: settle 0.28s ease; }
+  @keyframes settle {
+    0% { transform: scale(0.86); }
+    60% { transform: scale(1.04); }
+    100% { transform: scale(1); }
+  }
+
+  .side { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .preview {
+    width: 88px;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    background-size: cover;
+    background-position: center;
+    background-color: #e9ecf3;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+    border: 3px solid #fff;
+  }
+  .mini-label { font-size: 0.68rem; color: var(--muted); font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+
+  .stats { display: flex; gap: 20px; justify-content: center; margin-bottom: 6px; }
+  .stat-value { font-size: 1.4rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat-value.low { color: var(--warn); }
+  .stat-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 4px; }
+
+  .hint { color: var(--muted); font-size: 0.82rem; min-height: 1.2em; margin: 10px 0 14px; }
+
+  .actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+  .library { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .library-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .gallery {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 2px 10px;
+    scrollbar-width: thin;
+  }
+  .thumb {
+    position: relative;
+    flex: 0 0 auto;
+    width: 62px;
+    height: 62px;
+    border-radius: 10px;
+    background-size: cover;
+    background-position: center;
+    border: 3px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .thumb:hover { transform: translateY(-2px); }
+  .thumb.active { border-color: var(--brand-b); }
+  .thumb .del {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: #fff;
+    color: var(--warn);
+    font-size: 13px;
+    line-height: 1;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  }
+  .thumb.add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed rgba(118, 75, 162, 0.4);
+    color: var(--brand-b);
+    font-size: 24px;
+    font-weight: 300;
+    background: rgba(118, 75, 162, 0.05);
+  }
+  .note { font-size: 0.72rem; color: var(--muted); text-align: left; }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.74);
+    z-index: 999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .overlay.show { display: flex; }
+
+  .card {
+    background: #fff;
+    padding: 28px 24px;
+    border-radius: 20px;
+    text-align: center;
+    max-width: 380px;
+    width: 100%;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  }
+  .card h2 { font-size: 1.6rem; margin-bottom: 6px; }
+  .card h2.win { color: var(--brand-a); }
+  .card h2.lose { color: var(--warn); }
+  .card p { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+  .card img { width: 100%; border-radius: 14px; display: block; margin-bottom: 18px; }
+  .card-buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .record { color: var(--ok); font-weight: 700; font-size: 0.85rem; margin-bottom: 14px; }
+
+  .ad-slate {
+    background: #1c1f2b;
+    color: #fff;
+    border-radius: 16px;
+    padding: 40px 24px;
+    text-align: center;
+    max-width: 340px;
+  }
+  .ad-slate .kicker { font-size: 0.66rem; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.55; }
+  .ad-slate h3 { margin: 10px 0 6px; font-size: 1.2rem; }
+  .ad-slate p { font-size: 0.82rem; opacity: 0.7; }
+  .ad-countdown { margin-top: 18px; font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 520px) {
+    .app { padding: 18px 14px; }
+    .board-row { flex-direction: column-reverse; align-items: center; }
+    .side { flex-direction: row; align-items: center; gap: 8px; }
+    .preview { width: 54px; }
+    .stats { gap: 16px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <h1>Swap Puzzle</h1>
+  <p class="tagline">Tap two tiles to trade places. Rebuild the picture.</p>
+
+  <div class="field">
+    <div class="field-label">Board</div>
+    <div class="pills" role="radiogroup" aria-label="Board size">
+      <label><input type="radio" name="difficulty" value="3" checked><span>3×3</span></label>
+      <label><input type="radio" name="difficulty" value="4"><span>4×4</span></label>
+      <label><input type="radio" name="difficulty" value="5"><span>5×5</span></label>
+    </div>
+  </div>
+
+  <div class="field">
+    <div class="field-label">Timer</div>
+    <div class="pills" role="radiogroup" aria-label="Timer">
+      <label><input type="radio" name="timer" value="0" checked><span>Off</span></label>
+      <label><input type="radio" name="timer" value="120"><span>2 min</span></label>
+      <label><input type="radio" name="timer" value="300"><span>5 min</span></label>
+      <label><input type="radio" name="timer" value="600"><span>10 min</span></label>
+    </div>
+  </div>
+
+  <div class="board-row">
+    <div id="board" class="board" role="grid" aria-label="Puzzle board"></div>
+    <div class="side">
+      <div class="mini-label">Goal</div>
+      <div id="preview" class="preview"></div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div>
+      <div class="stat-value" id="moveCount">0</div>
+      <div class="stat-label">Swaps</div>
+    </div>
+    <div>
+      <div class="stat-value" id="placedCount">0/9</div>
+      <div class="stat-label">In place</div>
+    </div>
+    <div>
+      <div class="stat-value" id="clockValue">0:00</div>
+      <div class="stat-label" id="clockLabel">Elapsed</div>
+    </div>
+  </div>
+
+  <p class="hint" id="hint">Pick any tile to start.</p>
+
+  <div class="actions">
+    <button class="btn" id="newGameBtn">New game</button>
+    <button class="btn ghost" id="solveBtn">Solve</button>
+  </div>
+
+  <section class="library">
+    <div class="library-head">
+      <div class="mini-label">Your images</div>
+      <div class="mini-label" id="storageMode"></div>
+    </div>
+    <input type="file" id="imageInput" class="file-input" accept="image/*">
+    <div class="gallery" id="gallery"></div>
+    <p class="note" id="storageNote">Images stay on this device. Nothing is uploaded.</p>
+  </section>
+</div>
+
+<!-- Win -->
+<div class="overlay" id="winOverlay">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <h2 class="win" id="winTitle">Solved</h2>
+    <p id="winSummary"></p>
+    <div class="record" id="winRecord" hidden></div>
+    <img id="completedImage" alt="The completed puzzle">
+    <div class="card-buttons">
+      <button class="btn" id="playAgainBtn">Play again</button>
+      <button class="btn ghost" id="winNewImageBtn">New image</button>
+    </div>
+  </div>
+</div>
+
+<!-- Time up -->
+<div class="overlay" id="timeOverlay">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="timeTitle">
+    <h2 class="lose" id="timeTitle">Time's up</h2>
+    <p id="timeSummary"></p>
+    <div class="card-buttons">
+      <button class="btn" id="rewardBtn">Watch ad for +1:00</button>
+      <button class="btn ghost" id="restartBtn">Start over</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ad placeholder -->
+<div class="overlay" id="adOverlay">
+  <div class="ad-slate">
+    <div class="kicker">Advertisement</div>
+    <h3 id="adTitle">Ad would play here</h3>
+    <p id="adBody">Placeholder. Replace with AdMob before release.</p>
+    <div class="ad-countdown" id="adCountdown">5</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   CONFIG
+   ============================================================ */
+const CONFIG = {
+  maxImageSize: 1200,        // px, longest side after normalization
+  thumbSize: 160,            // px, gallery thumbnail
+  jpegQuality: 0.9,
+  dragThreshold: 10,         // px before a tap becomes a drag
+  rewardTimeMs: 60_000,      // time granted by a rewarded ad
+  interstitialEveryNGames: 2,
+  maxLibraryImages: 40
+};
+
+/* ============================================================
+   STORAGE — IndexedDB, with an in-memory fallback.
+
+   IndexedDB rather than localStorage because a single normalized
+   image runs 200-500 KB and localStorage caps out around 5 MB.
+   Metadata and pixel data live in separate stores so the gallery
+   can list images without loading every full-size file.
+   ============================================================ */
+const Store = (() => {
+  const DB_NAME = 'swapPuzzle';
+  const VERSION = 1;
+  const LIBRARY = 'library';   // { id, name, addedAt, thumb }
+  const FILES = 'files';       // { id, dataUrl }
+  const SETTINGS = 'settings'; // { key, value }
+
+  const mem = { library: new Map(), files: new Map(), settings: new Map() };
+  let usingMemory = false;
+  let dbPromise = null;
+
+  function open() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) { reject(new Error('no indexedDB')); return; }
+      const req = indexedDB.open(DB_NAME, VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(LIBRARY)) db.createObjectStore(LIBRARY, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(SETTINGS)) db.createObjectStore(SETTINGS, { keyPath: 'key' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+      req.onblocked = () => reject(new Error('blocked'));
+    });
+    return dbPromise;
+  }
+
+  function run(storeName, mode, action) {
+    return open().then((db) => new Promise((resolve, reject) => {
+      const t = db.transaction(storeName, mode);
+      const req = action(t.objectStore(storeName));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+      t.onabort = () => reject(t.error || new Error('aborted'));
+    }));
+  }
+
+  async function guard(dbOp, memOp) {
+    if (usingMemory) return memOp();
+    try {
+      return await dbOp();
+    } catch (err) {
+      console.warn('Persistent storage unavailable, falling back to memory:', err);
+      usingMemory = true;
+      return memOp();
+    }
+  }
+
+  return {
+    isPersistent: () => !usingMemory,
+
+    listLibrary: () => guard(
+      () => run(LIBRARY, 'readonly', (s) => s.getAll()).then((rows) => rows.sort((a, b) => b.addedAt - a.addedAt)),
+      () => [...mem.library.values()].sort((a, b) => b.addedAt - a.addedAt)
+    ),
+
+    getFile: (id) => guard(
+      () => run(FILES, 'readonly', (s) => s.get(id)).then((row) => (row ? row.dataUrl : null)),
+      () => mem.files.get(id) || null
+    ),
+
+    saveImage: (meta, dataUrl) => guard(
+      async () => {
+        await run(LIBRARY, 'readwrite', (s) => s.put(meta));
+        await run(FILES, 'readwrite', (s) => s.put({ id: meta.id, dataUrl }));
+        return meta;
+      },
+      () => { mem.library.set(meta.id, meta); mem.files.set(meta.id, dataUrl); return meta; }
+    ),
+
+    deleteImage: (id) => guard(
+      async () => {
+        await run(LIBRARY, 'readwrite', (s) => s.delete(id));
+        await run(FILES, 'readwrite', (s) => s.delete(id));
+      },
+      () => { mem.library.delete(id); mem.files.delete(id); }
+    ),
+
+    getSetting: (key, fallbackValue) => guard(
+      () => run(SETTINGS, 'readonly', (s) => s.get(key)).then((row) => (row ? row.value : fallbackValue)),
+      () => (mem.settings.has(key) ? mem.settings.get(key) : fallbackValue)
+    ),
+
+    setSetting: (key, value) => guard(
+      () => run(SETTINGS, 'readwrite', (s) => s.put({ key, value })),
+      () => { mem.settings.set(key, value); }
+    )
+  };
+})();
+
+/* ============================================================
+   ADS — stub layer.
+
+   Every ad decision the game makes goes through here, so wiring
+   real AdMob later means rewriting two methods and nothing else.
+   See the notes in each method for where the plugin calls go.
+   ============================================================ */
+const Ads = {
+  enabled: false,          // flip to true once a real ad SDK is wired up
+  gamesSinceAd: 0,
+
+  async init() {
+    this.gamesSinceAd = await Store.getSetting('gamesSinceAd', 0);
+    // REAL IMPLEMENTATION:
+    //   const { AdMob } = await import('@capacitor-community/admob');
+    //   await AdMob.initialize({ initializeForTesting: true });
+    //   await this.requestConsent();   // UMP consent — required in the EEA/UK
+  },
+
+  /** Called when a game finishes. Returns true if an ad was shown. */
+  async noteGameFinished() {
+    this.gamesSinceAd += 1;
+    await Store.setSetting('gamesSinceAd', this.gamesSinceAd);
+    return false;
+  },
+
+  /** True when the next game start should be preceded by an interstitial. */
+  isInterstitialDue() {
+    return this.gamesSinceAd >= CONFIG.interstitialEveryNGames;
+  },
+
+  async showInterstitial() {
+    if (!this.isInterstitialDue()) return;
+    this.gamesSinceAd = 0;
+    await Store.setSetting('gamesSinceAd', 0);
+
+    // REAL IMPLEMENTATION:
+    //   await AdMob.prepareInterstitial({ adId: INTERSTITIAL_ID });
+    //   await AdMob.showInterstitial();
+    await AdSlate.play({
+      title: 'Interstitial ad',
+      body: `Shown after every ${CONFIG.interstitialEveryNGames} games.`,
+      seconds: 5
+    });
+  },
+
+  /**
+   * Rewarded ad. Resolves true when the reward should be granted.
+   * A real rewarded ad only pays out if the user watches to the end,
+   * so never assume success — always branch on the result.
+   */
+  async showRewarded() {
+    // REAL IMPLEMENTATION:
+    //   await AdMob.prepareRewardVideoAd({ adId: REWARDED_ID });
+    //   const result = await AdMob.showRewardVideoAd();
+    //   return Boolean(result?.type);
+    await AdSlate.play({
+      title: 'Rewarded ad',
+      body: 'Watch to the end to earn extra time.',
+      seconds: 5
+    });
+    return true;
+  }
+};
+
+/** The fake ad screen. Delete this once real ads are in. */
+const AdSlate = {
+  play({ title, body, seconds }) {
+    return new Promise((resolve) => {
+      const overlay = document.getElementById('adOverlay');
+      const counter = document.getElementById('adCountdown');
+      document.getElementById('adTitle').textContent = title;
+      document.getElementById('adBody').textContent = body;
+
+      let left = seconds;
+      counter.textContent = left;
+      overlay.classList.add('show');
+
+      const id = setInterval(() => {
+        left -= 1;
+        counter.textContent = Math.max(left, 0);
+        if (left <= 0) {
+          clearInterval(id);
+          overlay.classList.remove('show');
+          resolve();
+        }
+      }, 1000);
+    });
+  }
+};
+
+/* ============================================================
+   CLOCK — counts up when limitMs is 0, down otherwise.
+
+   Uses wall-clock deltas rather than counting interval ticks,
+   because WebViews throttle timers when the app is backgrounded
+   and a naive counter drifts badly. Also auto-pauses when the
+   app loses focus so a phone call doesn't cost you the game.
+   ============================================================ */
+class Clock {
+  constructor({ onTick, onExpire }) {
+    this.onTick = onTick;
+    this.onExpire = onExpire;
+    this.limitMs = 0;
+    this.elapsedMs = 0;
+    this.running = false;
+    this.lastStamp = 0;
+    this.intervalId = null;
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
+      else if (this.shouldResume) this.resume();
+    });
+  }
+
+  start(limitMs) {
+    this.stop();
+    this.limitMs = limitMs;
+    this.elapsedMs = 0;
+    this.shouldResume = true;
+    this.resume();
+    this.tick();
+  }
+
+  resume() {
+    if (this.running) return;
+    this.running = true;
+    this.lastStamp = Date.now();
+    this.intervalId = setInterval(() => this.tick(), 250);
+  }
+
+  pause() {
+    if (!this.running) return;
+    this.tick();
+    this.running = false;
+    clearInterval(this.intervalId);
+    this.intervalId = null;
+  }
+
+  stop() {
+    this.shouldResume = false;
+    this.pause();
+  }
+
+  addTime(ms) {
+    this.elapsedMs = Math.max(0, this.elapsedMs - ms);
+    this.tick();
+  }
+
+  remainingMs() {
+    return this.limitMs > 0 ? Math.max(0, this.limitMs - this.elapsedMs) : 0;
+  }
+
+  tick() {
+    if (this.running) {
+      const now = Date.now();
+      this.elapsedMs += now - this.lastStamp;
+      this.lastStamp = now;
+    }
+
+    this.onTick(this);
+
+    if (this.limitMs > 0 && this.elapsedMs >= this.limitMs) {
+      this.stop();
+      this.onExpire();
+    }
+  }
+}
+
+function formatTime(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/* ============================================================
+   GAME
+   ============================================================ */
+class SwapPuzzle {
+  constructor() {
+    this.gridSize = 3;
+    this.timerSeconds = 0;
+    this.pieces = [];
+    this.tiles = [];
+    this.selected = null;
+    this.moves = 0;
+    this.locked = false;
+    this.drag = null;
+
+    this.imageUrl = null;
+    this.imageId = null;
+    this.library = [];
+
+    this.board = document.getElementById('board');
+    this.previewEl = document.getElementById('preview');
+    this.galleryEl = document.getElementById('gallery');
+    this.fileInput = document.getElementById('imageInput');
+
+    this.clock = new Clock({
+      onTick: (c) => this.renderClock(c),
+      onExpire: () => this.onTimeUp()
+    });
+  }
+
+  async init() {
+    await Ads.init();
+    this.bindControls();
+
+    this.gridSize = await Store.getSetting('gridSize', 3);
+    this.timerSeconds = await Store.getSetting('timerSeconds', 0);
+    this.syncControlsFromSettings();
+
+    this.library = await Store.listLibrary();
+    if (this.library.length === 0) await this.seedDefaultImage();
+
+    const lastId = await Store.getSetting('lastImageId', null);
+    const chosen = this.library.find((i) => i.id === lastId) || this.library[0];
+    await this.selectImage(chosen.id, { startGame: true });
+
+    this.renderGallery();
+    this.renderStorageMode();
+  }
+
+  /* ---------- controls ---------- */
+
+  bindControls() {
+    document.getElementById('newGameBtn').addEventListener('click', () => this.requestNewGame());
+    document.getElementById('solveBtn').addEventListener('click', () => this.solve());
+    document.getElementById('playAgainBtn').addEventListener('click', () => {
+      this.closeOverlay('winOverlay');
+      this.requestNewGame();
+    });
+    document.getElementById('winNewImageBtn').addEventListener('click', () => {
+      this.closeOverlay('winOverlay');
+      this.fileInput.click();
+    });
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      this.closeOverlay('timeOverlay');
+      this.requestNewGame();
+    });
+    document.getElementById('rewardBtn').addEventListener('click', () => this.onWatchForTime());
+
+    this.fileInput.addEventListener('change', (e) => this.onFilePicked(e));
+
+    document.querySelectorAll('input[name="difficulty"]').forEach((radio) => {
+      radio.addEventListener('change', async (e) => {
+        this.gridSize = parseInt(e.target.value, 10);
+        await Store.setSetting('gridSize', this.gridSize);
+        this.startGame();
+      });
+    });
+
+    document.querySelectorAll('input[name="timer"]').forEach((radio) => {
+      radio.addEventListener('change', async (e) => {
+        this.timerSeconds = parseInt(e.target.value, 10);
+        await Store.setSetting('timerSeconds', this.timerSeconds);
+        this.startGame();
+      });
+    });
+
+    window.addEventListener('pointerup', () => this.endDrag());
+    window.addEventListener('pointercancel', () => this.endDrag());
+  }
+
+  syncControlsFromSettings() {
+    const d = document.querySelector(`input[name="difficulty"][value="${this.gridSize}"]`);
+    if (d) d.checked = true;
+    const t = document.querySelector(`input[name="timer"][value="${this.timerSeconds}"]`);
+    if (t) t.checked = true;
+  }
+
+  /* ---------- images ---------- */
+
+  async onFilePicked(e) {
+    const file = e.target.files[0];
+    this.fileInput.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      this.say('That file is not an image. Try a JPG, PNG, or WebP.');
+      return;
+    }
+
+    this.say('Preparing image…');
+    try {
+      const { full, thumb } = await this.normalizeImage(file);
+      const meta = {
+        id: `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Untitled',
+        addedAt: Date.now(),
+        thumb
+      };
+
+      await Store.saveImage(meta, full);
+      this.library = await Store.listLibrary();
+
+      if (this.library.length > CONFIG.maxLibraryImages) {
+        const oldest = this.library[this.library.length - 1];
+        await Store.deleteImage(oldest.id);
+        this.library = await Store.listLibrary();
+      }
+
+      await this.selectImage(meta.id, { startGame: true });
+      this.renderGallery();
+    } catch (err) {
+      console.error(err);
+      this.say('That image could not be read. Try a different one.');
+    }
+  }
+
+  /**
+   * Center-crops to a square, downscales, and also renders a thumbnail.
+   * Doing this on the device keeps a 12 MB camera photo from becoming a
+   * 12 MB database row — and is the same step you'd run before uploading
+   * if optional cloud sync gets added later.
+   */
+  normalizeImage(file) {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2;
+        const sy = (img.naturalHeight - side) / 2;
+
+        const draw = (out) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = out;
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+          return canvas.toDataURL('image/jpeg', CONFIG.jpegQuality);
+        };
+
+        resolve({
+          full: draw(Math.min(side, CONFIG.maxImageSize)),
+          thumb: draw(Math.min(side, CONFIG.thumbSize))
+        });
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('decode failed'));
+      };
+
+      img.src = objectUrl;
+    });
+  }
+
+  /** A starter image drawn on-device, so the app works with no network and no photos. */
+  async seedDefaultImage() {
+    const render = (size) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const k = size / 900;
+
+      const bg = ctx.createLinearGradient(0, 0, size, size);
+      bg.addColorStop(0, '#667eea');
+      bg.addColorStop(1, '#764ba2');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+      ctx.lineWidth = 14 * k;
+      for (let r = 90; r < 900; r += 90) {
+        ctx.beginPath();
+        ctx.arc(size * 0.32, size * 0.30, r * k, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      for (let i = -900; i < 1800; i += 120) {
+        ctx.beginPath();
+        ctx.moveTo(i * k, size);
+        ctx.lineTo((i + 60) * k, size);
+        ctx.lineTo((i + 960) * k, 0);
+        ctx.lineTo((i + 900) * k, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = 'rgba(255,214,102,0.92)';
+      ctx.beginPath();
+      ctx.arc(size * 0.74, size * 0.76, 110 * k, 0, Math.PI * 2);
+      ctx.fill();
+
+      return canvas.toDataURL('image/jpeg', CONFIG.jpegQuality);
+    };
+
+    const meta = { id: 'default', name: 'Starter', addedAt: 0, thumb: render(CONFIG.thumbSize) };
+    await Store.saveImage(meta, render(900));
+    this.library = await Store.listLibrary();
+  }
+
+  async selectImage(id, { startGame = false } = {}) {
+    const dataUrl = await Store.getFile(id);
+    if (!dataUrl) return;
+
+    this.imageId = id;
+    this.imageUrl = dataUrl;
+    this.previewEl.style.backgroundImage = `url(${dataUrl})`;
+    await Store.setSetting('lastImageId', id);
+
+    this.renderGallery();
+    if (startGame) this.startGame();
+  }
+
+  async deleteImage(id) {
+    await Store.deleteImage(id);
+    this.library = await Store.listLibrary();
+
+    if (this.library.length === 0) await this.seedDefaultImage();
+    if (this.imageId === id) await this.selectImage(this.library[0].id, { startGame: true });
+
+    this.renderGallery();
+  }
+
+  renderGallery() {
+    this.galleryEl.innerHTML = '';
+
+    const add = document.createElement('button');
+    add.className = 'thumb add';
+    add.type = 'button';
+    add.textContent = '+';
+    add.setAttribute('aria-label', 'Add an image');
+    add.addEventListener('click', () => this.fileInput.click());
+    this.galleryEl.appendChild(add);
+
+    this.library.forEach((item) => {
+      const cell = document.createElement('div');
+      cell.className = 'thumb' + (item.id === this.imageId ? ' active' : '');
+      cell.style.backgroundImage = `url(${item.thumb})`;
+      cell.title = item.name;
+      cell.tabIndex = 0;
+      cell.setAttribute('role', 'button');
+      cell.setAttribute('aria-label', `Play with ${item.name}`);
+
+      const activate = () => this.selectImage(item.id, { startGame: true });
+      cell.addEventListener('click', activate);
+      cell.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+      });
+
+      if (this.library.length > 1) {
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.type = 'button';
+        del.textContent = '×';
+        del.setAttribute('aria-label', `Delete ${item.name}`);
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.deleteImage(item.id);
+        });
+        cell.appendChild(del);
+      }
+
+      this.galleryEl.appendChild(cell);
+    });
+  }
+
+  renderStorageMode() {
+    const persistent = Store.isPersistent();
+    document.getElementById('storageMode').textContent = persistent ? 'On this device' : 'Session only';
+    if (!persistent) {
+      document.getElementById('storageNote').textContent =
+        'Storage is unavailable here, so images last only until you close the app.';
+    }
+  }
+
+  /* ---------- board ---------- */
+
+  buildBoard() {
+    const total = this.gridSize * this.gridSize;
+    this.board.style.gridTemplateColumns = `repeat(${this.gridSize}, 1fr)`;
+    this.board.style.gridTemplateRows = `repeat(${this.gridSize}, 1fr)`;
+    this.board.innerHTML = '';
+    this.board.classList.remove('frozen');
+    this.tiles = [];
+
+    for (let slot = 0; slot < total; slot++) {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.dataset.slot = slot;
+      tile.tabIndex = 0;
+      tile.setAttribute('role', 'gridcell');
+
+      tile.addEventListener('pointerdown', (e) => this.startDrag(e, slot));
+      tile.addEventListener('pointermove', (e) => this.moveDrag(e));
+      tile.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.pick(slot); }
+      });
+
+      this.board.appendChild(tile);
+      this.tiles.push(tile);
+    }
+  }
+
+  /** Percentage-based positioning, so the board is correct at any pixel size. */
+  paintTile(slot) {
+    const pieceId = this.pieces[slot];
+    const n = this.gridSize;
+    const row = Math.floor(pieceId / n);
+    const col = pieceId % n;
+
+    const tile = this.tiles[slot];
+    tile.style.backgroundImage = `url(${this.imageUrl})`;
+    tile.style.backgroundSize = `${n * 100}% ${n * 100}%`;
+    tile.style.backgroundPosition = n === 1
+      ? '0% 0%'
+      : `${(col / (n - 1)) * 100}% ${(row / (n - 1)) * 100}%`;
+    tile.setAttribute('aria-label', `Tile ${slot + 1}`);
+  }
+
+  paintAll() {
+    for (let slot = 0; slot < this.pieces.length; slot++) this.paintTile(slot);
+    this.updateStats();
+  }
+
+  /* ---------- game flow ---------- */
+
+  /** Runs the interstitial gate, then starts. Used by explicit "new game" actions. */
+  async requestNewGame() {
+    if (Ads.isInterstitialDue()) await Ads.showInterstitial();
+    this.startGame();
+  }
+
+  startGame() {
+    this.buildBoard();
+    this.moves = 0;
+    this.selected = null;
+    this.locked = false;
+
+    const total = this.gridSize * this.gridSize;
+    this.pieces = Array.from({ length: total }, (_, i) => i);
+
+    // Any permutation is reachable when any two tiles may swap, so a plain
+    // shuffle is always solvable. Only guard against a pre-solved board.
+    do { this.shuffleInPlace(this.pieces); } while (this.isSolved() && total > 1);
+
+    this.paintAll();
+    this.clock.start(this.timerSeconds * 1000);
+    this.say('Pick any tile to start.');
+  }
+
+  shuffleInPlace(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+  pick(slot) {
+    if (this.locked) return;
+
+    if (this.selected === null) {
+      this.selected = slot;
+      this.tiles[slot].classList.add('selected');
+      this.say('Now pick the tile to swap it with.');
+      return;
+    }
+
+    if (this.selected === slot) {
+      this.clearSelection();
+      this.say('Deselected. Pick any tile to start.');
+      return;
+    }
+
+    this.swap(this.selected, slot);
+    this.clearSelection();
+  }
+
+  swap(a, b) {
+    [this.pieces[a], this.pieces[b]] = [this.pieces[b], this.pieces[a]];
+    this.moves++;
+
+    this.paintTile(a);
+    this.paintTile(b);
+    this.animate(a);
+    this.animate(b);
+    this.updateStats();
+
+    if (this.isSolved()) this.onSolved();
+    else this.say('Pick any tile to start.');
+  }
+
+  animate(slot) {
+    const tile = this.tiles[slot];
+    tile.classList.remove('settle');
+    void tile.offsetWidth;
+    tile.classList.add('settle');
+  }
+
+  clearSelection() {
+    if (this.selected !== null) this.tiles[this.selected].classList.remove('selected');
+    this.selected = null;
+  }
+
+  isSolved() {
+    return this.pieces.every((pieceId, slot) => pieceId === slot);
+  }
+
+  countPlaced() {
+    return this.pieces.reduce((sum, pieceId, slot) => sum + (pieceId === slot ? 1 : 0), 0);
+  }
+
+  solve() {
+    if (this.locked) return;
+    this.clearSelection();
+    this.pieces = this.pieces.map((_, i) => i);
+    this.paintAll();
+    this.onSolved();
+  }
+
+  async onSolved() {
+    this.locked = true;
+    this.clock.stop();
+    this.say('Solved.');
+
+    const elapsed = this.clock.elapsedMs;
+    const record = await this.recordResult(elapsed);
+    await Ads.noteGameFinished();
+
+    setTimeout(() => this.showWin(elapsed, record), 420);
+  }
+
+  async recordResult(elapsedMs) {
+    const key = `best_${this.gridSize}`;
+    const best = await Store.getSetting(key, null);
+    const beat = !best || this.moves < best.moves || (this.moves === best.moves && elapsedMs < best.timeMs);
+
+    if (beat) await Store.setSetting(key, { moves: this.moves, timeMs: elapsedMs });
+    return { beat, previous: best };
+  }
+
+  onTimeUp() {
+    this.locked = true;
+    this.clearSelection();
+    this.board.classList.add('frozen');
+    document.getElementById('timeSummary').textContent =
+      `You had ${this.countPlaced()} of ${this.pieces.length} tiles in place after ${this.moves} swaps.`;
+    this.openOverlay('timeOverlay');
+  }
+
+  async onWatchForTime() {
+    const btn = document.getElementById('rewardBtn');
+    btn.disabled = true;
+
+    const earned = await Ads.showRewarded();
+    btn.disabled = false;
+
+    if (!earned) {
+      this.say('No reward earned — the ad was not finished.');
+      return;
+    }
+
+    this.closeOverlay('timeOverlay');
+    this.board.classList.remove('frozen');
+    this.locked = false;
+    this.clock.shouldResume = true;
+    this.clock.addTime(CONFIG.rewardTimeMs);
+    this.clock.resume();
+    this.say(`+${formatTime(CONFIG.rewardTimeMs)} added. Keep going.`);
+  }
+
+  /* ---------- drag to swap (pointer events cover mouse and touch) ---------- */
+
+  startDrag(e, slot) {
+    if (this.locked) return;
+    e.preventDefault();
+    this.tiles[slot].setPointerCapture(e.pointerId);
+    this.drag = { slot, x: e.clientX, y: e.clientY, active: false, target: null };
+  }
+
+  moveDrag(e) {
+    if (!this.drag) return;
+
+    const dist = Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y);
+    if (!this.drag.active && dist > CONFIG.dragThreshold) {
+      this.drag.active = true;
+      this.clearSelection();
+      this.tiles[this.drag.slot].classList.add('dragging');
+    }
+    if (!this.drag.active) return;
+
+    const slot = this.slotFromPoint(e.clientX, e.clientY);
+    if (slot === this.drag.target) return;
+
+    if (this.drag.target !== null) this.tiles[this.drag.target].classList.remove('target');
+    this.drag.target = (slot !== null && slot !== this.drag.slot) ? slot : null;
+    if (this.drag.target !== null) this.tiles[this.drag.target].classList.add('target');
+  }
+
+  endDrag() {
+    if (!this.drag) return;
+    const { slot, active, target } = this.drag;
+    this.drag = null;
+
+    if (this.tiles[slot]) this.tiles[slot].classList.remove('dragging');
+    if (target !== null && this.tiles[target]) this.tiles[target].classList.remove('target');
+
+    if (active) {
+      if (target !== null) this.swap(slot, target);
+    } else {
+      this.pick(slot);           // never moved far enough — treat as a tap
+    }
+  }
+
+  slotFromPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !el.classList.contains('tile')) return null;
+    return parseInt(el.dataset.slot, 10);
+  }
+
+  /* ---------- chrome ---------- */
+
+  updateStats() {
+    document.getElementById('moveCount').textContent = this.moves;
+    document.getElementById('placedCount').textContent =
+      `${this.countPlaced()}/${this.pieces.length}`;
+  }
+
+  renderClock(clock) {
+    const value = document.getElementById('clockValue');
+    const label = document.getElementById('clockLabel');
+
+    if (clock.limitMs > 0) {
+      const remaining = clock.remainingMs();
+      value.textContent = formatTime(remaining);
+      value.classList.toggle('low', remaining <= 30_000);
+      label.textContent = 'Left';
+    } else {
+      value.textContent = formatTime(clock.elapsedMs);
+      value.classList.remove('low');
+      label.textContent = 'Elapsed';
+    }
+  }
+
+  say(message) {
+    document.getElementById('hint').textContent = message;
+  }
+
+  showWin(elapsedMs, record) {
+    document.getElementById('winSummary').textContent =
+      `${this.moves} swaps in ${formatTime(elapsedMs)}.`;
+
+    const recordEl = document.getElementById('winRecord');
+    recordEl.hidden = !record.beat;
+    if (record.beat) {
+      recordEl.textContent = record.previous
+        ? `New best for ${this.gridSize}×${this.gridSize}.`
+        : `First finish on ${this.gridSize}×${this.gridSize}.`;
+    }
+
+    document.getElementById('completedImage').src = this.imageUrl;
+    this.openOverlay('winOverlay');
+  }
+
+  openOverlay(id) { document.getElementById(id).classList.add('show'); }
+  closeOverlay(id) { document.getElementById(id).classList.remove('show'); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  window.puzzle = new SwapPuzzle();
+  window.puzzle.init();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Generated native project.
+# The CI workflow recreates this on every run, so it does not belong in git.
+# If you start customising native files (app icon, AndroidManifest.xml,
+# variables.gradle), delete the line below and commit the folder instead.
+android/
+ios/
+
+# Build output
+*.apk
+*.aab
+
+# Signing material — NEVER commit these
+*.keystore
+*.jks
+keystore.properties
+
+# OS noise
+.DS_Store
+Thumbs.db
